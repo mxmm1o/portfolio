@@ -6,14 +6,17 @@ type InDot = { x: number; y: number; r: number; delay: number; dur: number; sx: 
 
 const STEP = 1.6 // サンプリング間隔 (CSS px)
 const MAX_DOTS = 3500
-const TOTAL = 1.55 // 切替アニメ全体の長さ (秒)
 const OLD_FADE = 0.18 // 元の文字がくっきり表示から粒子に切り替わるまで
-const NEW_RAMP = 0.25 // 最後に粒子からくっきりした文字に切り替わる時間
+// 粒子の集まりが見えたらすぐに、本物のHTML文字へクロスフェードする時間。
+// 待ちすぎると「粒子の粗い文字」が一度静止してから本物に乗り換わり、着地がガタついて見える。
+const NEW_RAMP = 0.48
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
+const smooth = (v: number) => v * v * (3 - 2 * v)
 
 type Geometry = {
-  dpr: number
+  sx: number
+  sy: number
   w: number
   h: number
   ox: number
@@ -29,7 +32,6 @@ export class ParticleText {
   private off: HTMLCanvasElement
   private offCtx: CanvasRenderingContext2D
   private raf = 0
-  private fadeTimer = 0
   private running = false
   private canvas: HTMLCanvasElement
   private textEl: HTMLElement
@@ -57,18 +59,24 @@ export class ParticleText {
     const c = this.canvas.getBoundingClientRect()
     const t = this.textEl.getBoundingClientRect()
     const p = this.probe.getBoundingClientRect()
+    // CSSサイズとビットマップの比をそのまま使う（dprで近似すると小数pxのとき少し伸びて、着地時に文字がずれる）
     const w = Math.max(1, Math.round(c.width * dpr))
     const h = Math.max(1, Math.round(c.height * dpr))
     for (const el of [this.canvas, this.off]) {
       if (el.width !== w) el.width = w
       if (el.height !== h) el.height = h
     }
+    const sx = w / Math.max(c.width, 1)
+    const sy = h / Math.max(c.height, 1)
+    // デバイスピクセルに合わせてからCSS座標に戻す。サブピクセルのズレを防ぐ
+    const snap = (v: number, scale: number) => Math.round(v * scale) / scale
     return {
-      dpr,
+      sx,
+      sy,
       w: c.width,
       h: c.height,
-      ox: t.left - c.left,
-      oy: p.bottom - c.top, // 文字のベースライン位置
+      ox: snap(t.left - c.left, sx),
+      oy: snap(p.bottom - c.top, sy), // 文字のベースライン位置
       fs: parseFloat(cs.fontSize) || 40,
       font: `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`,
       color: cs.color,
@@ -77,7 +85,7 @@ export class ParticleText {
   }
 
   private setupText(ctx: CanvasRenderingContext2D, g: Geometry) {
-    ctx.setTransform(g.dpr, 0, 0, g.dpr, 0, 0)
+    ctx.setTransform(g.sx, 0, 0, g.sy, 0, 0)
     ctx.font = g.font
     ctx.textBaseline = "alphabetic"
     ctx.textAlign = "left"
@@ -94,13 +102,18 @@ export class ParticleText {
     ctx.fillText(text, g.ox, g.oy)
     const { width, height } = this.off
     const data = ctx.getImageData(0, 0, width, height).data
-    let step = Math.max(1, Math.round(STEP * g.dpr))
+    let step = Math.max(1, Math.round(STEP * Math.max(g.sx, g.sy)))
     let pts: { x: number; y: number }[] = []
     for (let attempt = 0; attempt < 4; attempt++) {
       pts = []
       for (let y = 0; y < height; y += step) {
         for (let x = 0; x < width; x += step) {
-          if (data[(y * width + x) * 4 + 3] > 110) pts.push({ x: (x + step / 2) / g.dpr, y: (y + step / 2) / g.dpr })
+          if (data[(y * width + x) * 4 + 3] > 110) {
+            pts.push({
+              x: (x + step / 2) / g.sx,
+              y: (y + step / 2) / g.sy,
+            })
+          }
         }
       }
       if (pts.length <= MAX_DOTS) break
@@ -150,13 +163,17 @@ export class ParticleText {
   // from の文字が粒子になって散り、to の文字が粒子から集まる
   run(from: string, to: string, onDone: () => void): boolean {
     this.abort()
-    window.clearTimeout(this.fadeTimer)
     const g = this.measure()
     this.setupText(this.ctx, g)
     const textW = this.ctx.measureText(to).width
     const oldW = this.ctx.measureText(from).width
     const outDots = this.makeOut(this.sample(from, g), g, oldW)
     const inDots = this.makeIn(this.sample(to, g), g, textW)
+
+    // 粒子の大半が着地した時点でクロスフェードを始める（最後の粒を待って静止させない）
+    const landTimes = inDots.map((d) => d.delay + d.dur).sort((a, b) => a - b)
+    const fadeStart = landTimes.length ? landTimes[Math.floor(landTimes.length * 0.62)] : 1
+    const total = Math.min(2.2, fadeStart + NEW_RAMP)
 
     this.canvas.style.transition = "none"
     this.canvas.style.opacity = "1"
@@ -167,11 +184,11 @@ export class ParticleText {
 
     const frame = (now: number) => {
       const t = (now - start) / 1000
-      const done = t >= TOTAL
-      const tt = Math.min(t, TOTAL)
+      const done = t >= total
+      const tt = Math.min(t, total)
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
-      ctx.setTransform(g.dpr, 0, 0, g.dpr, 0, 0)
+      ctx.setTransform(g.sx, 0, 0, g.sy, 0, 0)
       ctx.fillStyle = g.color
 
       const oldAlpha = clamp01(1 - tt / OLD_FADE)
@@ -192,24 +209,25 @@ export class ParticleText {
         ctx.fillRect(d.x + d.dx * e + wob - r, d.y + d.dy * e - r, r * 2, r * 2)
       }
 
-      const ca = clamp01((tt - (TOTAL - NEW_RAMP)) / NEW_RAMP)
+      // 先に本物のHTML文字を不透明にして隙間を埋め、そのあと粒子を消す。
+      // 同時にクロスフェードすると、着地の途中で文字が一瞬薄くグレーに見えてガタつく。
+      const ramp = clamp01((tt - fadeStart) / NEW_RAMP)
+      const ca = smooth(clamp01(ramp / 0.55))
+      const dotFade = 1 - smooth(clamp01((ramp - 0.38) / 0.62))
+
       for (const d of inDots) {
         const u = (tt - d.delay) / d.dur
         if (u <= 0) continue
         const k = clamp01(u)
         const e = 1 - Math.pow(1 - k, 3)
         const wob = Math.sin(d.ph + d.fr * tt) * d.amp * (1 - e)
-        ctx.globalAlpha = Math.min(1, k * 4) * (1 - ca)
+        ctx.globalAlpha = Math.min(1, k * 4) * dotFade
         if (ctx.globalAlpha <= 0.01) continue
         const r = d.r
         ctx.fillRect(d.x + d.sx * (1 - e) + wob - r, d.y + d.sy * (1 - e) - r, r * 2, r * 2)
       }
 
-      if (ca > 0) {
-        this.setupText(ctx, g)
-        ctx.globalAlpha = ca
-        ctx.fillText(to, g.ox, g.oy)
-      }
+      this.textEl.style.opacity = ca >= 1 ? "" : String(ca)
       ctx.globalAlpha = 1
 
       if (done) {
@@ -223,14 +241,15 @@ export class ParticleText {
     return true
   }
 
-  // 最後はHTMLの文字を出し、その上のcanvasの文字をふわっと消す
+  // HTMLの文字はすでに出ているので、canvas は重ねずにすぐ消す。
+  // 以前は両方を重ねてから canvas を 200ms かけて消していたため、輪郭が二重に濃くなって一瞬太って見えていた。
   private finish() {
     this.running = false
     this.raf = 0
     this.textEl.style.opacity = ""
-    this.canvas.style.transition = "opacity 200ms linear"
+    this.canvas.style.transition = "none"
     this.canvas.style.opacity = "0"
-    this.fadeTimer = window.setTimeout(() => this.clear(), 260)
+    this.clear()
   }
 
   private clear() {
@@ -253,7 +272,6 @@ export class ParticleText {
 
   destroy() {
     this.abort()
-    window.clearTimeout(this.fadeTimer)
     this.textEl.style.opacity = ""
   }
 }
