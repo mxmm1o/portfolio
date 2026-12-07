@@ -29,7 +29,8 @@ import work9c from "../assets/pastastac.webp"
 export type WorkCategory = "Live" | "MV" | "CM" | "Event"
 
 
-export const works = [
+// hidden: true の作品はデータとして残し、ページには表示しない
+export const allWorks = [
     { id: 1, detail: "プロジェクトアシスタントとして、プロデューサーとディレクターのもとで、制作スケジュールや資料の管理、スタッフ間の連絡調整を担当しました。ライブカメラ映像に3DCGをリアルタイムで重ねる演出で、本番はやり直しがきかず、リハーサルの時間も限られていました。そこでリハーサルの段取り表を作成し、撮影・CG・テクニカルの各部門が確認すべきポイントを事前に共有しました。10名を超える多部門のチームで本番を実施し、公演映像はYouTubeで公開されています。", category: "Live", tools: ["Figma", "After Effects", "Blender", "Google Workspace", "Slack", "Notion"], title: "パソコン音楽クラブ『Love Flutter』Release Party at Spotify O-EAST", images: [work1, work1b, work1c,work1d], description: "2024.08", role: "リアルタイムで3DCGを重ねる演出は本番一発勝負のため、リハーサルの段取りと当日のタイムテーブルを細かく組み、10名超のチームが迷わず動けるよう進行をサポートしました。", videoUrl: "https://youtu.be/nqmQlDu7gM8?si=mchnVoFXx9Lh-5P1",credits: [
 "Director: tsuchifumazu (watakemi+Kairi Sato)",
 "Live Camera Visual Designer: Shun Nagasawa",
@@ -79,7 +80,7 @@ export const works = [
 "Project Manager: Narumi Ishizu"
     ] },
     { id: 5, detail: "プロジェクトマネージャーとして、毎月開催されるイベントの映像制作の進行管理と、準備の段取りを担当しました。限られた準備期間のなか、毎回同じ品質を保つことが求められる案件でした。準備の流れをチェックリストとして型にし、毎回の抜け漏れを防ぐ仕組みをつくりました。約10か月にわたって継続して担当しました。", category: "Event", tools: ["Figma", "Photoshop", "Illustrator", "After Effects", "Blender", "Google Workspace", "Slack", "Notion"], title: "GOLD DISC at ZERO TOKYO", images: [work5, work5b, work5c], description: "2024.09–2025.06", role: "毎月開催のイベントを約10か月、継続して担当しました。準備の流れを型にして毎回の抜け漏れを防ぎ、回を重ねるごとに運営を安定させました。", videoUrl: null,    credits: ["Project Manager: Narumi Ishizu"] },
-    { id: 6, detail: "プロジェクトマネージャーとして、制作側の窓口に立ち、制作スタッフのスケジュール管理と、クライアント側との確認・修正フローの管理を担当しました。確認の段階が多く、ひとつの戻しがスケジュール全体に影響しやすい案件でした。提出物と確認の日程を先回りで整理し、関係者への共有をこまめに行いました。CMはYouTubeで公開されています。", category: "CM", tools: ["Figma", "After Effects", "Google Workspace", "Slack", "Notion"], title: "UNIVERSAL STUDIOS JAPAN ハロウィーンCM「正気なんか、失え。」篇", images: [work6, work6b, work6c], description: "2025.08", role: "大手広告代理店がクライアントのCMで、制作側の窓口として進行を管理しました。確認の段階が多い案件だったため、提出物とスケジュールを先回りで整理し、流れを止めないことを意識しました。", videoUrl: "https://youtu.be/U7hwRn7Ovpw?si=AjhW1a8KCMs8KavB",    credits: [
+    { id: 6, hidden: true, detail: "プロジェクトマネージャーとして、制作側の窓口に立ち、制作スタッフのスケジュール管理と、クライアント側との確認・修正フローの管理を担当しました。確認の段階が多く、ひとつの戻しがスケジュール全体に影響しやすい案件でした。提出物と確認の日程を先回りで整理し、関係者への共有をこまめに行いました。CMはYouTubeで公開されています。", category: "CM", tools: ["Figma", "After Effects", "Google Workspace", "Slack", "Notion"], title: "UNIVERSAL STUDIOS JAPAN ハロウィーンCM「正気なんか、失え。」篇", images: [work6, work6b, work6c], description: "2025.08", role: "大手広告代理店がクライアントのCMで、制作側の窓口として進行を管理しました。確認の段階が多い案件だったため、提出物とスケジュールを先回りで整理し、流れを止めないことを意識しました。", videoUrl: "https://youtu.be/U7hwRn7Ovpw?si=AjhW1a8KCMs8KavB",    credits: [
         "Project Manager: Narumi Ishizu",
         "cl: DENTSU INC."
 ] },
@@ -120,3 +121,5 @@ export const works = [
 "Project Manager: Narumi Ishizu"
     ] },
 ]
+
+export const works = allWorks.filter((work) => !("hidden" in work && work.hidden))

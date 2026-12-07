@@ -10,7 +10,7 @@ import { ToolIcon } from "../components/ToolIcon"
 
 const ROLES = ["Live Visuals", "Music Videos", "Commercials", "Exhibition Booths"] as const
 
-const FILTERS = ["All", "Live", "MV", "CM", "Event"] as const
+const FILTERS = ["All", "Live", "MV", "Event"] as const
 type Filter = (typeof FILTERS)[number]
 
 const JOURNEY = [
@@ -118,7 +118,6 @@ export function Home() {
     All: works.length,
     Live: works.filter((work) => work.category === "Live").length,
     MV: works.filter((work) => work.category === "MV").length,
-    CM: works.filter((work) => work.category === "CM").length,
     Event: works.filter((work) => work.category === "Event").length,
   }
   const visible = filter === "All" ? works : works.filter((work) => work.category === filter)
