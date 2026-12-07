@@ -74,51 +74,46 @@
   white-space: nowrap;
 }
 
-.roleWord,
-.roleWordOut {
+.roleWord {
   display: block;
 }
 
-.roleWord {
-  animation: roleIn 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+/* 粒子を枠の外まで飛ばすため、この枠だけ overflow を開ける（高さ・位置は変えない） */
+.roleSlotFx {
+  overflow: visible;
 }
 
-.roleWordOut {
+/* 文字のベースライン位置を測るための目印（大きさ0） */
+.roleProbe {
+  display: inline-block;
+  width: 0;
+  height: 0;
+}
+
+/* 粒子用canvas。枠の外側にはみ出して重ねるだけで、レイアウトには影響しない */
+.roleCanvas {
   position: absolute;
-  left: 0;
-  top: 0;
-  animation: roleOut 0.55s ease forwards;
+  left: -1.2em;
+  top: -1.6em;
+  width: calc(100% + 2.4em);
+  height: calc(100% + 3.2em);
+  pointer-events: none;
+  opacity: 0;
+}
+
+.roleFade {
+  display: inline-block;
+  animation: roleFadeIn 0.5s ease;
+}
+
+@keyframes roleFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .roleStatic {
   display: block;
   white-space: nowrap;
-}
-
-@keyframes roleIn {
-  from {
-    opacity: 0;
-    filter: blur(14px);
-    transform: translateY(45%);
-  }
-  to {
-    opacity: 1;
-    filter: blur(0);
-    transform: translateY(0);
-  }
-}
-
-@keyframes roleOut {
-  from {
-    opacity: 1;
-    filter: blur(0);
-    transform: translateY(0);
-  }
-  to {
-    opacity: 0;
-    filter: blur(14px);
-    transform: translateY(-45%);
-  }
 }
 
 .heroLinks {
@@ -685,8 +680,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .roleWord,
-  .roleWordOut,
+  .roleFade,
   .workImage {
     animation: none;
     transition: none;

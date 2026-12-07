@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Link, useLocation } from "react-router"
 import styles from "./Home.module.css"
 import { works } from "../data/works"
@@ -7,6 +7,7 @@ import avatarBlink from "../assets/avatar-blink.webp"
 import { FloatingNav } from "../components/FloatingNav"
 import { SectionRail } from "../components/SectionRail"
 import { ToolIcon } from "../components/ToolIcon"
+import { ParticleText } from "../lib/particleText"
 
 const ROLES = ["Live Visuals", "Music Videos", "Commercials", "Exhibition Booths"] as const
 
@@ -58,43 +59,106 @@ function yearLabel(description: string) {
 
 function RotatingRole() {
   const [index, setIndex] = useState(0)
-  const [prev, setPrev] = useState<number | null>(null)
-  const [reduce, setReduce] = useState(false)
+  const [reduce, setReduce] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  )
+  const [active, setActive] = useState(true)
+  const slotRef = useRef<HTMLSpanElement>(null)
+  const textRef = useRef<HTMLSpanElement>(null)
+  const probeRef = useRef<HTMLSpanElement>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const engineRef = useRef<ParticleText | null>(null)
+  const prevRef = useRef(0)
 
+  // OSの「視差効果を減らす」設定に追従
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)")
     const apply = () => setReduce(mq.matches)
-    apply()
     mq.addEventListener("change", apply)
     return () => mq.removeEventListener("change", apply)
   }, [])
 
+  // タブが非表示・画面外のときは切替を止める
   useEffect(() => {
-    if (reduce) return
+    let visible = !document.hidden
+    let inView = true
+    const update = () => setActive(visible && inView)
+    const onVisibility = () => {
+      visible = !document.hidden
+      update()
+    }
+    document.addEventListener("visibilitychange", onVisibility)
+    const slot = slotRef.current
+    const io = slot
+      ? new IntersectionObserver(([entry]) => {
+          inView = entry.isIntersecting
+          update()
+        })
+      : null
+    if (slot) io?.observe(slot)
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility)
+      io?.disconnect()
+    }
+  }, [])
+
+  // 粒子エンジン（動きを減らす設定のときは作らない）
+  useLayoutEffect(() => {
+    prevRef.current = index
+    const canvas = canvasRef.current
+    const text = textRef.current
+    const probe = probeRef.current
+    if (reduce || !canvas || !text || !probe) return
+    let engine: ParticleText
+    try {
+      engine = new ParticleText(canvas, text, probe)
+    } catch {
+      return
+    }
+    engineRef.current = engine
+    const slot = slotRef.current
+    // 幅が変わったら途中のアニメは打ち切って普通の文字に戻す
+    const ro = slot ? new ResizeObserver(() => engine.abort()) : null
+    if (slot) ro?.observe(slot)
+    return () => {
+      ro?.disconnect()
+      engine.destroy()
+      engineRef.current = null
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reduce])
+
+  useEffect(() => {
+    if (!active) engineRef.current?.abort()
+  }, [active])
+
+  useEffect(() => {
+    if (!active) return
     const timer = window.setInterval(() => {
-      setIndex((current) => {
-        setPrev(current)
-        return (current + 1) % ROLES.length
-      })
+      setIndex((current) => (current + 1) % ROLES.length)
     }, 2500)
     return () => window.clearInterval(timer)
-  }, [reduce])
+  }, [active])
+
+  // 肩書きが変わったら、前の文字を粒子にして散らし、次の文字を粒子から集める
+  useLayoutEffect(() => {
+    const prev = prevRef.current
+    if (prev === index) return
+    prevRef.current = index
+    engineRef.current?.run(ROLES[prev], ROLES[index], () => {})
+  }, [index])
 
   return (
     <p className={styles.heroRole}>
-      <span className={styles.roleSlot}>
-        {prev !== null && !reduce && (
-          <span
-            className={styles.roleWordOut}
-            onAnimationEnd={() => setPrev(null)}
-            aria-hidden
-          >
-            {ROLES[prev]}
+      <span ref={slotRef} className={`${styles.roleSlot} ${styles.roleSlotFx}`}>
+        {/* 文字そのものはHTMLとして残す（スクリーンリーダー・静止時の表示用） */}
+        <span className={styles.roleWord}>
+          <span ref={textRef} key={reduce ? ROLES[index] : undefined} className={reduce ? styles.roleFade : undefined}>
+            {ROLES[index]}
           </span>
-        )}
-        <span key={ROLES[index]} className={reduce ? undefined : styles.roleWord}>
-          {ROLES[index]}
+          <span ref={probeRef} className={styles.roleProbe} aria-hidden />
         </span>
+        <canvas ref={canvasRef} className={styles.roleCanvas} aria-hidden />
       </span>
       <span className={styles.roleStatic}>Project Manager</span>
     </p>
